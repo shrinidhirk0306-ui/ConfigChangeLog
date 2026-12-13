@@ -21,7 +21,32 @@ const PORT = process.env.PORT || 5000;
 connectDB();
 
 // Global Middlewares
-app.use(cors());
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+);
+allowedOrigins.add('http://localhost:5173');
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests without an Origin header (e.g., health checks, server-to-server, curl)
+      if (!origin) {
+        return callback(null, true);
+      }
+      const normalizedOrigin = origin.replace(/\/+$/, '');
+      if (allowedOrigins.has(normalizedOrigin)) {
+        return callback(null, true);
+      }
+      const corsError = new Error(`CORS policy: Origin '${origin}' is not allowed.`);
+      corsError.statusCode = 403;
+      return callback(corsError);
+    },
+    credentials: true,
+  })
+);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -56,9 +81,9 @@ app.use(errorHandler);
 
 // Start Server (only if not running under a test runner)
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(`===============================================`);
-    console.log(` ConfigChange Log Server running on port ${PORT}`);
+    console.log(` ConfigChange Log Server running on 0.0.0.0:${PORT}`);
     console.log(` Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(` Health Check: http://localhost:${PORT}/api/health`);
     console.log(` Settings API: http://localhost:${PORT}/api/settings`);

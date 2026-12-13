@@ -7,7 +7,7 @@
 [![React](https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite%208-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![Node.js](https://img.shields.io/badge/Runtime-Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![JWT Auth](https://img.shields.io/badge/Auth-JWT%20%2B%20RBAC-2563EB?style=for-the-badge&logo=jsonwebtokens&logoColor=white)](https://jwt.io/)
-[![Tests](https://img.shields.io/badge/Backend%20Tests-172%20Passed-16A34A?style=for-the-badge)](#15-testing-results)
+[![Tests](https://img.shields.io/badge/Backend%20Tests-172%20Passed-16A34A?style=for-the-badge)](#16-testing-results)
 
 ---
 
@@ -27,10 +27,11 @@
 12. [Installation and Setup Instructions (Windows PowerShell)](#12-installation-and-setup-instructions-windows-powershell)
 13. [Environment Variables](#13-environment-variables)
 14. [How to Run the Application](#14-how-to-run-the-application)
-15. [Testing Results](#15-testing-results)
-16. [Security Features](#16-security-features)
-17. [Future Enhancements](#17-future-enhancements)
-18. [Author and GitHub Repository](#18-author-and-github-repository)
+15. [Deployment Guide (MongoDB Atlas, Render & Vercel)](#15-deployment-guide-mongodb-atlas-render--vercel)
+16. [Testing Results](#16-testing-results)
+17. [Security Features](#17-security-features)
+18. [Future Enhancements](#18-future-enhancements)
+19. [Author and GitHub Repository](#19-author-and-github-repository)
 
 ---
 
@@ -315,6 +316,7 @@ ConfigChangeLog/
     ├── .oxlintrc.json
     ├── index.html
     ├── package.json
+    ├── vercel.json                   # SPA rewrite rule for React Router on Vercel
     ├── vite.config.js
     └── src/
         ├── App.css
@@ -433,6 +435,7 @@ This creates the 3 starter RBAC accounts, 5 sample settings, and 3 sample change
 | `NODE_ENV` | Runtime environment (`development`, `test`, `production`) | `development` |
 | `JWT_SECRET` | **Required** signing secret for JWT tokens (server throws on startup if missing) | `your_jwt_secret_key_change_in_production` |
 | `JWT_EXPIRES_IN` | JWT expiration window | `7d` |
+| `CORS_ORIGIN` | Comma-separated allowed frontend origins for CORS (`http://localhost:5173` is always enabled) | `http://localhost:5173,https://your-app.vercel.app` |
 | `MONGODB_URI` | MongoDB Atlas connection string | `mongodb+srv://<username>:<password>@<cluster-name>.mongodb.net/configchange_log?retryWrites=true&w=majority` |
 
 ### Frontend (`frontend/.env` — Reference: [`frontend/.env.example`](frontend/.env.example))
@@ -471,7 +474,48 @@ Open **`http://localhost:5173/`** in your browser and sign in with one of the se
 
 ---
 
-## 15. Testing Results
+## 15. Deployment Guide (MongoDB Atlas, Render & Vercel)
+
+### Step 1: Configure MongoDB Atlas Network Access
+
+Because Render services connect from dynamic cloud IP addresses:
+1. Open [MongoDB Atlas](https://cloud.mongodb.com/) &rarr; **Security &rarr; Network Access**.
+2. Click **+ ADD IP ADDRESS** &rarr; select **ALLOW ACCESS FROM ANYWHERE** (`0.0.0.0/0`).
+3. Confirm and wait until the entry status becomes **Active**.
+
+### Step 2: Deploy the Backend on Render
+
+1. Go to [Render](https://render.com/) &rarr; **New + &rarr; Web Service** and connect the `ConfigChangeLog` GitHub repository.
+2. Configure the service settings:
+   - **Root Directory**: `backend`
+   - **Runtime**: `Node`
+   - **Build Command**: `npm install`
+   - **Start Command**: `npm start`
+   - **Health Check Path**: `/api/health`
+3. Add these **Environment Variables** in Render (use your own secure production values):
+   - `NODE_ENV` = `production`
+   - `JWT_SECRET` = `<strong-random-production-secret>`
+   - `JWT_EXPIRES_IN` = `7d`
+   - `MONGODB_URI` = `<your-mongodb-atlas-connection-string>`
+   - `CORS_ORIGIN` = `https://<your-vercel-domain>.vercel.app` *(update once Vercel gives your URL, then redeploy/save)*
+4. Deploy and verify `https://<your-render-service>.onrender.com/api/health` returns `{"status":"ok",...}`.
+
+### Step 3: Deploy the Frontend on Vercel
+
+1. Go to [Vercel](https://vercel.com/) &rarr; **Add New... &rarr; Project** and import the `ConfigChangeLog` repository.
+2. Configure the build settings:
+   - **Root Directory**: `frontend`
+   - **Framework Preset**: `Vite`
+   - **Build Command**: `npm run build`
+   - **Output Directory**: `dist`
+   - **SPA Routing**: Handled automatically by [`frontend/vercel.json`](frontend/vercel.json) (`/(.*)` &rarr; `/index.html`).
+3. Add the **Environment Variable** in Vercel:
+   - `VITE_API_BASE_URL` = `https://<your-render-service>.onrender.com/api`
+4. Deploy Vercel, copy your live `https://<your-vercel-domain>.vercel.app` URL, and verify it is set in Render's `CORS_ORIGIN` variable.
+
+---
+
+## 16. Testing Results
 
 All automated test suites, static checks, and live Atlas HTTP checks were executed and verified in this workspace:
 
@@ -499,7 +543,7 @@ All automated test suites, static checks, and live Atlas HTTP checks were execut
 
 ---
 
-## 16. Security Features
+## 17. Security Features
 
 - **No Hardcoded JWT Secrets**: `generateToken.js`, `middleware/auth.js`, and `server.js` require `process.env.JWT_SECRET` and throw explicit errors if it is missing.
 - **Password Hashing**: Passwords are salted and hashed with `bcryptjs` (10 rounds) before persistence; `User.toJSON()` and API queries exclude password hashes from responses.
@@ -510,7 +554,7 @@ All automated test suites, static checks, and live Atlas HTTP checks were execut
 
 ---
 
-## 17. Future Enhancements
+## 18. Future Enhancements
 
 - Admin user-management interface for controlled role promotions (`Viewer` <-> `Editor`).
 - Pagination and server-side date-range filtering for large Audit History logs.
@@ -521,7 +565,7 @@ All automated test suites, static checks, and live Atlas HTTP checks were execut
 
 ---
 
-## 18. Author and GitHub Repository
+## 19. Author and GitHub Repository
 
 - **Author**: `shrinidhirk0306-ui`
 - **GitHub Repository**: [https://github.com/shrinidhirk0306-ui/ConfigChangeLog](https://github.com/shrinidhirk0306-ui/ConfigChangeLog)
