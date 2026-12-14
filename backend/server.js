@@ -17,8 +17,10 @@ const { errorHandler, notFound } = require('./middleware/errorHandler');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Connect to MongoDB
-connectDB();
+// Connect to MongoDB (skip eager Atlas connection under unit/integration test runners)
+if (process.env.NODE_ENV !== 'test') {
+  connectDB();
+}
 
 // Global Middlewares
 const allowedOrigins = new Set(
@@ -54,6 +56,20 @@ if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
 }
 
+// Ensure database connection is ready on serverless cold starts before running API queries
+app.use('/api', async (req, res, next) => {
+  if (process.env.NODE_ENV !== 'test' && req.path !== '/health') {
+    const conn = await connectDB();
+    if (!conn) {
+      return res.status(503).json({
+        success: false,
+        message: 'Database connection is currently unavailable. Please verify MongoDB Atlas access.',
+      });
+    }
+  }
+  return next();
+});
+
 // API Routes
 app.use('/api', apiRoutes);
 
@@ -79,8 +95,8 @@ app.get('/', (req, res) => {
 app.use(notFound);
 app.use(errorHandler);
 
-// Start Server (only if not running under a test runner)
-if (process.env.NODE_ENV !== 'test') {
+// Start Server (only when running standalone outside test runners and Vercel serverless)
+if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`===============================================`);
     console.log(` ConfigChange Log Server running on 0.0.0.0:${PORT}`);

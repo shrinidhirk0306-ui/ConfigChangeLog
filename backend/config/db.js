@@ -11,11 +11,17 @@ const maskUri = (uri) => {
   return uri.replace(/\/\/.*@/, '//***:***@');
 };
 
+let connectionPromise = null;
+
 /**
  * Connect to MongoDB Database (Atlas Cloud or Local)
- * Gracefully handles connection events and errors
+ * Caches active/pending connection for serverless reuse and gracefully handles errors.
  */
 const connectDB = async () => {
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
+  }
+
   const uri = process.env.MONGODB_URI;
 
   if (!uri || uri === 'PASTE_YOUR_MONGODB_ATLAS_CONNECTION_STRING_HERE') {
@@ -24,26 +30,34 @@ const connectDB = async () => {
     return null;
   }
 
-  try {
-    const conn = await mongoose.connect(uri, {
+  if (connectionPromise) {
+    return connectionPromise;
+  }
+
+  connectionPromise = mongoose
+    .connect(uri, {
       serverSelectionTimeoutMS: 10000, // 10s timeout for cloud Atlas connections
+    })
+    .then((conn) => {
+      const isAtlas = uri.includes('mongodb.net') || uri.startsWith('mongodb+srv');
+      const dbType = isAtlas ? 'MongoDB Atlas (Cloud)' : 'MongoDB (Local)';
+      console.log(`\n ${dbType} Connected: ${conn.connection.host}`);
+      console.log(`   Database Name: ${conn.connection.name}`);
+      console.log(`   Target Endpoint: ${maskUri(uri)}\n`);
+      return conn;
+    })
+    .catch((error) => {
+      connectionPromise = null;
+      console.error(`\n❌ MongoDB Connection Error: ${error.message}`);
+      console.warn(`   Target: ${maskUri(uri)}`);
+      console.warn('   Troubleshooting:');
+      console.warn('   1. Verify your database username and password in the connection string.');
+      console.warn('   2. Verify that Network Access in Atlas allows connections from your current IP (or 0.0.0.0/0).');
+      console.warn('   3. Verify cluster status in the MongoDB Atlas dashboard.\n');
+      return null;
     });
 
-    const isAtlas = uri.includes('mongodb.net') || uri.startsWith('mongodb+srv');
-    const dbType = isAtlas ? 'MongoDB Atlas (Cloud)' : 'MongoDB (Local)';
-    console.log(`\n ${dbType} Connected: ${conn.connection.host}`);
-    console.log(`   Database Name: ${conn.connection.name}`);
-    console.log(`   Target Endpoint: ${maskUri(uri)}\n`);
-    return conn;
-  } catch (error) {
-    console.error(`\n❌ MongoDB Connection Error: ${error.message}`);
-    console.warn(`   Target: ${maskUri(uri)}`);
-    console.warn('   Troubleshooting:');
-    console.warn('   1. Verify your database username and password in the connection string.');
-    console.warn('   2. Verify that Network Access in Atlas allows connections from your current IP (or 0.0.0.0/0).');
-    console.warn('   3. Verify cluster status in the MongoDB Atlas dashboard.\n');
-    return null;
-  }
+  return connectionPromise;
 };
 
 module.exports = connectDB;
